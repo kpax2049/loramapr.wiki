@@ -1,1 +1,1 @@
-Welcome to the loramapr wiki!
+<!-- Placeholder -->
