@@ -2,6 +2,74 @@
 
 This page covers common runtime issues and quick fixes using commands already used in this repo.
 
+## Health endpoints and status endpoint (what each means)
+
+- `GET /healthz`: liveness check only. Returns `200` with `{ "status": "ok" }` if the API process is running.
+- `GET /readyz`: readiness check with a DB probe (`SELECT 1`). Returns `200` with `{ "status": "ready" }` when DB is reachable, otherwise `503` with `{ "status": "not_ready", "error": "..." }`.
+- `GET /api/status`: operational status (version, DB latency, worker state, latest ingest info). Requires `X-API-Key` with `QUERY` scope.
+
+Quick checks:
+
+```bash
+curl -i http://localhost:3000/healthz
+curl -i http://localhost:3000/readyz
+curl -i -H "X-API-Key: $QUERY_API_KEY" http://localhost:3000/api/status
+```
+
+## Correlate UI errors with backend logs using X-Request-Id
+
+Where to find it in UI:
+
+- Open the **Debug** tab in the right-side controls panel.
+- In the **System status** panel, failed status calls show an `X-Request-Id`.
+- In **Recent API calls**, each row may include `id: <requestId>`.
+
+How to use it:
+
+```bash
+# Example: search backend container logs for one request ID
+docker compose logs backend --since=30m --no-log-prefix | rg "req-12345"
+```
+
+If you run backend locally with `npm run start:dev`, search your terminal output for the same request id.
+
+curl example that injects your own request id:
+
+```bash
+curl -i \
+  -H "X-API-Key: $QUERY_API_KEY" \
+  -H "X-Request-Id: req-troubleshoot-001" \
+  http://localhost:3000/api/status
+```
+
+You should see `X-Request-Id: req-troubleshoot-001` in the response headers.  
+If you omit the header, backend generates one and returns it in both response headers and error JSON bodies.
+
+## Use Raw Events Explorer for ingest triage
+
+When points or metadata are missing in the map, check **Debug -> Events** first.
+
+- Use **Device** filter for exact `deviceUid` matching (best first step).
+- Narrow by **Source** (`meshtastic` vs `lorawan`) when mixed traffic exists.
+- Use **Portnum** filter for packet class isolation:
+  - `POSITION_APP` for map points/tracks
+  - `TELEMETRY_APP` for battery/voltage metrics
+  - `NODEINFO_APP` for node metadata (`shortName`, `hwModel`, etc.)
+- Use `q` search for broader lookup:
+  - packet id/uplink id (`123456789` or `packetId:123456789`)
+  - `shortName` / `hwModel` text from node-info payloads (`shortName:ALFA`, `hwModel:RAK4631`)
+
+Useful examples:
+
+- `portnum = TELEMETRY_APP`: verify battery/voltage telemetry is arriving.
+- `portnum = NODEINFO_APP`: verify node-info fields such as `hwModel` are arriving.
+
+Notes:
+
+- In v0.10.0, full raw event payloads are retained in `WebhookEvent.payloadJson` so you can inspect original packets even when normalization rules change later.
+- Exact measurement/event linking now uses `Measurement.sourceEventId` -> `WebhookEvent.id` when available.
+- If `sourceEventId` is missing (for example older/manual rows), use Events filters by `deviceUid` plus a narrow time window around `capturedAt` (for example +/- 2 minutes).
+
 ## 401 / 403 errors (API key or scope)
 
 Symptoms:
@@ -120,6 +188,93 @@ sudo systemctl disable meshtastic-logger.service
 sudo systemctl restart loramapr-pi-forwarder
 ```
 
+## Pi Forwarder `SOURCE=stdin` loops with `stdin reached EOF`
+
+Symptoms:
+
+- service restarts every few seconds
+- logs show `stdin reached EOF` then unit exits
+
+Cause:
+
+- stdin producer process is missing/crashing, so `node dist/index.js` gets immediate EOF.
+
+Checks:
+
+```bash
+sudo systemctl status loramapr-pi-forwarder --no-pager -l
+sudo systemctl cat loramapr-pi-forwarder
+sudo journalctl -u loramapr-pi-forwarder -n 200 --no-pager
+```
+
+Fix:
+
+- ensure `ExecStart` is a producer pipe into forwarder, for example:
+
+```ini
+[Service]
+ExecStart=
+ExecStart=/bin/bash -lc '/home/kpax/meshtastic-venv/bin/python /opt/loramapr/pi-forwarder/scripts/meshtastic-json-bridge.py --port "${MESHTASTIC_PORT}" | /usr/bin/node /opt/loramapr/pi-forwarder/dist/index.js'
+```
+
+- reload + restart:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl restart loramapr-pi-forwarder
+```
+
+## Pi Forwarder bridge errors (`Object of type Telemetry/Position is not JSON serializable`)
+
+Symptoms:
+
+- Meshtastic events appear with:
+  - `deviceUid: "unknown"`
+  - `processingError: "missing_gps"`
+  - payload containing `bridgeError`
+
+Cause:
+
+- bridge is emitting error objects instead of packet JSON.
+
+Checks:
+
+```bash
+curl -s -H "X-API-Key: $QUERY_API_KEY" \
+  "http://localhost:3000/api/meshtastic/events?limit=20" | jq '.items[] | {id,deviceUid,processingError}'
+
+curl -s -H "X-API-Key: $QUERY_API_KEY" \
+  "http://localhost:3000/api/meshtastic/events/<EVENT_ID>" | jq .
+```
+
+Fix:
+
+- deploy repo bridge script:
+  - `apps/pi-forwarder/scripts/meshtastic-json-bridge.py`
+- copy it to `/opt/loramapr/pi-forwarder/scripts/`
+- restart service
+
+Verification:
+
+```bash
+curl -s -H "X-API-Key: $QUERY_API_KEY" \
+  "http://localhost:3000/api/meshtastic/events?limit=10" | jq '.items[] | {receivedAt,deviceUid,processingError}'
+```
+
+If `successfulPosts` increases but your expected device stays stale, check latest event mix:
+
+```bash
+curl -s -H "X-API-Key: $QUERY_API_KEY" \
+  "http://localhost:3000/api/meshtastic/events?limit=30" | jq '.items[] | {receivedAt,deviceUid,processingError}'
+```
+
+Then inspect problematic rows:
+
+```bash
+curl -s -H "X-API-Key: $QUERY_API_KEY" \
+  "http://localhost:3000/api/meshtastic/events/<EVENT_ID>" | jq .
+```
+
 ## DB connectivity errors
 
 Symptoms:
@@ -152,4 +307,41 @@ If you suspect local dev DB drift:
 
 ```bash
 npx prisma migrate status
+```
+
+## P1001 on docker compose up (localhost vs postgres host)
+
+Symptoms:
+
+- `migrate` service exits with code 1 during `docker compose up -d`
+- Prisma error: `P1001: Can't reach database server at localhost:5432`
+
+Why this happens:
+
+- Inside docker compose, `localhost` points to the container itself, not the Postgres service container.
+
+Checks:
+
+```bash
+docker compose logs migrate --no-log-prefix --tail=200
+grep '^DATABASE_URL=' .env
+```
+
+Fixes:
+
+- For docker compose backend/migrate, use service host `postgres`:
+
+```bash
+# macOS
+sed -i '' 's#^DATABASE_URL=.*#DATABASE_URL=postgresql://postgres:postgres@postgres:5432/loramapr#' .env
+
+docker compose down
+docker compose up -d --build
+docker compose logs migrate --no-log-prefix --tail=80
+```
+
+- For host-run backend (`npm run start:dev`), use `localhost` instead:
+
+```bash
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/loramapr
 ```
