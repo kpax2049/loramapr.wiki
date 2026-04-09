@@ -2,20 +2,20 @@
 
 ## Components
 
-- Frontend (`frontend/`): React + Vite UI (map, sessions, playback, coverage, debug panels).
+- Frontend (`frontend/`): React + Vite UI (map, device manager, sessions, playback, coverage, events explorer, debug panels).
 - Backend API (`src/modules/*`): NestJS HTTP API for ingestion, querying, sessions, devices, and exports.
 - PostgreSQL: primary datastore for `Device`, `Session`, `Measurement`, `RxMetadata`, `WebhookEvent`, `CoverageBin`, and related models.
-- Webhook worker (`LorawanService`): background processor for queued `WebhookEvent` rows (`source` in `tts|meshtastic`) into canonical measurements.
+- Webhook worker (`LorawanService`): background processor for queued `WebhookEvent` rows from ingest sources into canonical measurements.
 - Coverage worker (`CoverageService`): background aggregation of measurements into `CoverageBin`.
 - Pi Forwarder (`apps/pi-forwarder`): edge process forwarding Meshtastic JSON events to backend.
-- Home Session Agent (`scripts/home-session-agent.ts`): polling automation for geofence-driven start/stop session actions.
+- Home Auto Session (HAS) agent (`scripts/home-session-agent.ts`): polling automation for geofence-driven start/stop coverage runs.
 
 ## Ingestion Flow
 
 ### LoRaWAN
 
 1. TTS webhook hits `POST /api/lorawan/uplink`.
-2. Backend enqueues raw payload into `WebhookEvent` (`source: 'tts'`, `eventType: 'uplink'`).
+2. Backend enqueues raw payload into `WebhookEvent` (`source: 'lorawan'`, `eventType: 'uplink'`).
 3. `LorawanService` worker claims unprocessed events.
 4. Worker normalizes payload and writes canonical rows via `MeasurementsService.ingestCanonical(...)`.
 5. Data lands in `Measurement` (+ `RxMetadata` rows when `rxMetadata` is present).
@@ -35,9 +35,9 @@
 - Start: `POST /api/sessions/start`
 - Stop: `POST /api/sessions/stop`
 
-### Auto session control (agent)
+### Home Auto Session (HAS) control (agent)
 
-Home session agent loop:
+HAS agent loop:
 
 1. Read config: `GET /api/agent/devices/:deviceUid/auto-session`
 2. Read latest position: `GET /api/agent/devices/:deviceUid/latest-position`
@@ -53,7 +53,7 @@ Home session agent loop:
 flowchart LR
   subgraph LoRaWAN
     TTS[The Things Stack Webhook] --> UPLINK["POST /api/lorawan/uplink"]
-    UPLINK --> WEVT1[(WebhookEvent source=tts)]
+    UPLINK --> WEVT1[(WebhookEvent source=lorawan)]
   end
 
   subgraph Meshtastic
@@ -78,7 +78,7 @@ flowchart TD
   UI[Frontend UI] --> MSTART["POST /api/sessions/start"]
   UI --> MSTOP["POST /api/sessions/stop"]
 
-  AGENT[Home Session Agent] --> CFG["GET /api/agent/devices/:deviceUid/auto-session"]
+  AGENT[Home Auto Session (HAS) Agent] --> CFG["GET /api/agent/devices/:deviceUid/auto-session"]
   AGENT --> POS["GET /api/agent/devices/:deviceUid/latest-position"]
   CFG --> DECIDE{Inside/Outside\nThreshold met?}
   POS --> DECIDE

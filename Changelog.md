@@ -8,6 +8,26 @@ For releases with dedicated notes files, those files are linked directly.
 - Use your repository milestones/issues board for planned work.
 - For release-specific details, start with the entries below and linked docs.
 
+## v1.2.13 (2026-04-09)
+
+- Onboarding tour refresh: updated step targets/copy/order to match current UI, including status strip, device manager, session comparison, and events explorer coverage.
+- Tour gating hardening: tour now switches required UI state (`filterMode`, `viewMode`, `mapLayerMode`) so major sections do not silently disappear based on prior state.
+- Wiki refresh pass: updated self-hosted wording, fixed CORS docs, and added a dedicated UI workflow reference page.
+
+## v1.2.0 (2026-04-03)
+
+- Session Comparison release: added a dedicated compare workflow from Sessions for selecting and comparing `2-4` runs together.
+- Decision-oriented compare UX release: compare cards now prioritize max range, edge RSSI/SNR, last successful distance, and median signal summaries.
+- Compare map release: added farthest-point markers, improved compare-mode visual hierarchy, and fixed legend layering/readability.
+- Release notes: `docs/release-v1.2.0.md`.
+
+## v1.1.0 (2026-03-01)
+
+- Coverage heatmap release: added Heatmap visualization alongside existing Bins rendering for at-a-glance hotspot analysis.
+- Coverage scope release: added Device (all sessions) vs Session scope switching for aggregate vs run-specific coverage inspection.
+- Coverage controls update: added Bins/Heatmap toggle and independent Show tracks toggle so coverage layers can be inspected without polyline clutter.
+- Release notes: `docs/release-v1.1.0.md`.
+
 ## v0.10.4 (2026-02-22)
 
 - Session Details UX refresh: selected-session details now stay near the session workflow, default to a compact summary, and expand on demand for full metadata/actions/charts.
@@ -132,11 +152,11 @@ For releases with dedicated notes files, those files are linked directly.
 
 ## v0.9.1 (2026-02-11)
 
-- Hands-free sessions release iteration: agent completion and decision audit trail hardening.
+- Home Auto Session (HAS) release iteration: agent completion and decision audit trail hardening.
 
 ## v0.9.0 (2026-02-10)
 
-- Hands-free field session capture release (home-driven geofence start/stop via agent endpoints).
+- Home Auto Session (HAS) release (home-driven geofence start/stop via agent endpoints).
 
 ## v0.8.6 (2026-02-08)
 
