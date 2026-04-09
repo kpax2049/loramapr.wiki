@@ -48,6 +48,11 @@ These endpoints are read/admin/debug/export style operations:
 - `GET /api/meshtastic/events`
 - `GET /api/meshtastic/events/:id`
 - `GET /api/meshtastic/receivers`
+- Unified events explorer APIs:
+- `GET /api/events`
+- `GET /api/events/:id`
+- `POST /api/events/recover-session/preview`
+- `POST /api/events/recover-session`
 - Device admin/agent config APIs:
 - `PATCH /api/devices/:id`
 - `DELETE /api/devices/:id`
@@ -62,6 +67,7 @@ These endpoints are read/admin/debug/export style operations:
 - `GET /api/gateways/:gatewayId/stats`
 - `GET /api/receivers`
 - `GET /api/export/session/:sessionId.geojson`
+- `GET /api/status`
 
 ## UI vs scope usage
 
@@ -72,8 +78,9 @@ Current frontend behavior (`frontend/src/api/endpoints.ts`):
 - `/api/measurements`, `/api/tracks`, `/api/stats`, `/api/coverage/bins`
 - `/api/sessions`, `/api/sessions/start`, `/api/sessions/stop`, `/api/sessions/:id`, `/api/sessions/:id/timeline`, `/api/sessions/:id/window`
 - QUERY-protected UI features attach `X-API-Key` from `VITE_QUERY_API_KEY`:
-- debug panels (`/api/lorawan/*`, `/api/meshtastic/events*`)
+- debug panels (`/api/lorawan/*`, `/api/meshtastic/events*`, `/api/events*`)
 - gateway/receiver endpoints
+- system status (`/api/status`)
 - device/session admin mutations and auto-session config
 
 Note: `OwnerGuard` is currently permissive (TODO auth), so several read endpoints are not API-key protected yet.
